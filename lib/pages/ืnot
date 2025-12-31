@@ -1,0 +1,1537 @@
+// // path: lib/pages/user_history.dart
+
+// import 'package:flutter/material.dart';
+// import 'package:intl/intl.dart';
+// import '../models/profile_model.dart';
+// import '../database/db_helper.dart';
+// import '../models/measurement_model.dart';
+// import '../utils/bp_threshold.dart';
+// import 'user_edit.dart';
+
+// class UserHistoryPage extends StatefulWidget {
+//   final ProfileModel profile;
+
+//   const UserHistoryPage({super.key, required this.profile});
+
+//   @override
+//   State<UserHistoryPage> createState() => _UserHistoryPageState();
+// }
+
+// class _UserHistoryPageState extends State<UserHistoryPage> {
+//   late Future<List<MeasurementModel>> _measurementsFuture;
+
+//   @override
+//   void initState() {
+//     super.initState();
+//     _reload();
+//   }
+
+//   void _reload() {
+//     _measurementsFuture = DBHelper().getMeasurements(widget.profile.profileId);
+//     setState(() {});
+//   }
+
+//   Future<void> _deleteMeasurement(int id) async {
+//     final confirm = await showDialog(
+//       context: context,
+//       builder: (context) => AlertDialog(
+//         title: const Text("ลบข้อมูล?"),
+//         content: const Text("คุณต้องการลบข้อมูลนี้หรือไม่?"),
+//         actions: [
+//           TextButton(
+//             child: const Text("ยกเลิก"),
+//             onPressed: () => Navigator.pop(context, false),
+//           ),
+//           TextButton(
+//             child: const Text("ลบ", style: TextStyle(color: Colors.red)),
+//             onPressed: () => Navigator.pop(context, true),
+//           ),
+//         ],
+//       ),
+//     );
+
+//     if (confirm == true) {
+//       await DBHelper().deleteMeasurement(id);
+//       _reload();
+//     }
+//   }
+
+//   @override
+//   Widget build(BuildContext context) {
+//     return Scaffold(
+//       backgroundColor: const Color(0xFFF6F6F6),
+//       body: FutureBuilder<List<MeasurementModel>>(
+//         future: _measurementsFuture,
+//         builder: (context, snapshot) {
+//           if (snapshot.connectionState == ConnectionState.waiting) {
+//             return const Center(child: CircularProgressIndicator());
+//           } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
+//             return const Center(
+//               child: Text(
+//                 'ไม่มีข้อมูลการวัดย้อนหลัง',
+//                 style: TextStyle(
+//                   fontSize: 22,
+//                   fontWeight: FontWeight.bold,
+//                   color: Color(0xFF484848),
+//                 ),
+//               ),
+//             );
+//           }
+
+//           final measurements = snapshot.data!
+//             ..sort((a, b) => b.recordDate.compareTo(a.recordDate));
+
+//           final latest = measurements.first;
+//           final older = measurements.length > 1 ? measurements.sublist(1) : [];
+
+//           // แบ่งตามวัน
+//           Map<String, List<MeasurementModel>> groupedByDate = {};
+//           for (var m in older) {
+//             final key = DateFormat('dd/MM/yyyy').format(m.recordDate);
+//             groupedByDate.putIfAbsent(key, () => []).add(m);
+//           }
+
+//           return Padding(
+//             padding: const EdgeInsets.all(25.0),
+//             child: Column(
+//               crossAxisAlignment: CrossAxisAlignment.center,
+//               children: [
+//                 const Text(
+//                   'ประวัติ',
+//                   textAlign: TextAlign.center, 
+//                   style: TextStyle(
+//                     fontSize: 30,
+//                     fontWeight: FontWeight.bold,
+//                     color: Color(0xFF2B6853),
+//                   ),
+//                 ),
+//                 const SizedBox(height: 20),
+//                 Expanded(
+//                   child: ListView(
+//                     children: [
+//                       _buildLatestMeasurement(latest),
+//                       const SizedBox(height: 15),
+//                       ...groupedByDate.entries.map((entry) {
+//                         final day = entry.key;
+//                         final dayMeasurements = entry.value;
+//                         return ExpansionTile(
+//                           title: Text(
+//                             day,
+//                             style: const TextStyle(
+//                               fontSize: 16,
+//                               fontWeight: FontWeight.bold,
+//                               color: Color(0xFF484848),
+//                             ),
+//                           ),
+//                           trailing: const Icon(Icons.keyboard_arrow_down),
+//                           children: dayMeasurements
+//                               .map((m) => _buildHistoryRow(m, widget.profile.age))
+//                               .toList(),
+//                         );
+//                       }),
+//                     ],
+//                   ),
+//                 ),
+//               ],
+//             ),
+//           );
+//         },
+//       ),
+//     );
+//   }
+
+//   // ================================
+//   // Latest Measurement
+//   // ================================
+//   Widget _buildLatestMeasurement(MeasurementModel m) {
+//     final age = widget.profile.age;
+
+//     return Column(
+//       crossAxisAlignment: CrossAxisAlignment.start,
+//       children: [
+//         Text(
+//           DateFormat('dd/MM/yyyy HH:mm').format(m.recordDate),
+//           style: const TextStyle(
+//             fontSize: 19,
+//             fontWeight: FontWeight.bold,
+//             color: Color(0xFF484848),
+//           ),
+//         ),
+//         const SizedBox(height: 6),
+//         Container(
+//           padding: const EdgeInsets.all(12),
+//           decoration: BoxDecoration(
+//             color: Colors.white,
+//             borderRadius: BorderRadius.circular(20),
+//             border: Border.all(color: const Color(0xFF59A78C), width: 3),
+//             boxShadow: [
+//               BoxShadow(
+//                 color: Colors.black.withOpacity(0.2),
+//                 blurRadius: 6,
+//                 offset: const Offset(3, 5),
+//               )
+//             ],
+//           ),
+//           child: Row(
+//             children: [
+//               _latestValueBox("SYS", m.sys),
+//               const SizedBox(width: 10),
+//               _latestValueBox("DIA", m.dia),
+//               const SizedBox(width: 10),
+//               _latestValueBox("PULSE", m.pulse, fontSize: 20),
+//               const SizedBox(width: 10),
+//               Expanded(
+//                 child: Text(
+//                   BpThreshold.getBpStatus(age, m.sys, m.dia),
+//                   overflow: TextOverflow.ellipsis,
+//                   style: TextStyle(
+//                     fontSize: 18,
+//                     fontWeight: FontWeight.bold,
+//                     color: _getBpColor(BpThreshold.getBpStatus(age, m.sys, m.dia)),
+//                   ),
+//                 ),
+//               ),
+//               GestureDetector(
+//                 onTap: () async {
+//                   await Navigator.push(
+//                     context,
+//                     MaterialPageRoute(
+//                       builder: (_) => UserEditPage(
+//                         profile: widget.profile,
+//                         measurement: m,
+//                       ),
+//                     ),
+//                   );
+//                   _reload();
+//                 },
+//                 child: const Icon(Icons.edit, color: Colors.blue, size: 20),
+//               ),
+//               const SizedBox(width: 4),
+//               GestureDetector(
+//                 onTap: () => _deleteMeasurement(m.measurementId!),
+//                 child: const Icon(Icons.delete, color: Colors.red, size: 20),
+//               ),
+//             ],
+//           ),
+//         ),
+//       ],
+//     );
+//   }
+
+//   // ================================
+//   // Old Measurement Row
+//   // ================================
+//   Widget _buildHistoryRow(MeasurementModel m, int age) {
+//     return Padding(
+//       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+//       child: Container(
+//         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+//         decoration: BoxDecoration(
+//           color: Colors.white,
+//           borderRadius: BorderRadius.circular(12),
+//         ),
+//         child: Row(
+//           children: [
+//             SizedBox(
+//               width: 40,
+//               child: Text(
+//                 DateFormat('HH:mm').format(m.recordDate),
+//                 style: const TextStyle(
+//                     fontWeight: FontWeight.bold, color: Color(0xFF484848)),
+//               ),
+//             ),
+//             const SizedBox(width: 2),
+//             _oldValueBox("SYS", m.sys),
+//             const SizedBox(width: 2),
+//             _oldValueBox("DIA", m.dia),
+//             const SizedBox(width: 2),
+//             _oldValueBox("PULSE", m.pulse),
+//             const SizedBox(width: 15),
+//             Expanded(
+//               child: Text(
+//                 BpThreshold.getBpStatus(age, m.sys, m.dia),
+//                 overflow: TextOverflow.ellipsis,
+//                 style: TextStyle(
+//                   fontWeight: FontWeight.bold,
+//                   color: _getBpColor(BpThreshold.getBpStatus(age, m.sys, m.dia)),
+//                 ),
+//               ),
+//             ),
+//             GestureDetector(
+//               onTap: () async {
+//                 await Navigator.push(
+//                   context,
+//                   MaterialPageRoute(
+//                     builder: (_) => UserEditPage(
+//                       profile: widget.profile,
+//                       measurement: m,
+//                     ),
+//                   ),
+//                 );
+//                 _reload();
+//               },
+//               child: const Icon(Icons.edit, color: Colors.blue, size: 20),
+//             ),
+//             const SizedBox(width: 4),
+//             GestureDetector(
+//               onTap: () => _deleteMeasurement(m.measurementId!),
+//               child: const Icon(Icons.delete, color: Colors.red, size: 20),
+//             ),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+
+//   // ================================
+//   // Helper Widgets
+//   // ================================
+//   Widget _latestValueBox(String label, dynamic value,
+//       {double fontSize = 20, double width = 65}) {
+//     return Container(
+//       width: width,
+//       padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+//       child: Column(
+//         children: [
+//           Text(
+//             label,
+//             style: TextStyle(
+//               fontSize: fontSize - 4,
+//               fontWeight: FontWeight.bold,
+//               color: const Color(0xFF484848), // label สีดำ
+//             ),
+//           ),
+//           Text(
+//             "$value",
+//             style: TextStyle(
+//               fontSize: fontSize,
+//               fontWeight: FontWeight.bold,
+//               color: const Color(0xFF484848), // ตัวเลขสีดำ
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   Widget _oldValueBox(String label, dynamic value,
+//       {double fontSize = 16, double width = 57}) {
+//     return Container(
+//       width: width,
+//       padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+//       child: Column(
+//         children: [
+//           Text(
+//             label,
+//             style: TextStyle(
+//               fontSize: fontSize -6,
+//               fontWeight: FontWeight.bold,
+//               color: const Color(0xFF484848), // label สีดำ
+//             ),
+//           ),
+//           Text(
+//             "$value",
+//             style: TextStyle(
+//               fontSize: fontSize,
+//               fontWeight: FontWeight.bold,
+//               color: const Color(0xFF484848), // ตัวเลขสีดำ
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   Color _getBpColor(String status) {
+//     switch (status) {
+//       case 'ต่ำ':
+//         return Colors.blueGrey.shade400;
+//       case 'ปกติ':
+//         return Colors.green;
+//       case 'เริ่มสูง':
+//         return Colors.orange;
+//       case 'สูง':
+//         return Colors.red;
+//     }
+//     return Colors.grey;
+//   }
+// }
+//---------------------------------------------------------------------แบบสร
+// path: lib/pages/user_history.dart
+
+// import 'package:flutter/material.dart';
+// import 'package:intl/intl.dart';
+// import '../models/profile_model.dart';
+// import '../database/db_helper.dart';
+// import '../models/measurement_model.dart';
+// import '../utils/bp_threshold.dart';
+// import 'user_edit.dart';
+
+// class UserHistoryPage extends StatefulWidget {
+//   final ProfileModel profile;
+
+//   const UserHistoryPage({super.key, required this.profile});
+
+//   @override
+//   State<UserHistoryPage> createState() => _UserHistoryPageState();
+// }
+
+// class _UserHistoryPageState extends State<UserHistoryPage> {
+//   late Future<List<MeasurementModel>> _measurementsFuture;
+
+//   @override
+//   void initState() {
+//     super.initState();
+//     _reload();
+//   }
+
+//   void _reload() {
+//     _measurementsFuture = DBHelper().getMeasurements(widget.profile.profileId);
+//     setState(() {});
+//   }
+
+//   Future<void> _deleteMeasurement(int id) async {
+//     final confirm = await showDialog(
+//       context: context,
+//       builder: (context) => AlertDialog(
+//         title: const Text("ลบข้อมูล?"),
+//         content: const Text("คุณต้องการลบข้อมูลนี้หรือไม่?"),
+//         actions: [
+//           TextButton(
+//             child: const Text("ยกเลิก"),
+//             onPressed: () => Navigator.pop(context, false),
+//           ),
+//           TextButton(
+//             child: const Text("ลบ", style: TextStyle(color: Colors.red)),
+//             onPressed: () => Navigator.pop(context, true),
+//           ),
+//         ],
+//       ),
+//     );
+
+//     if (confirm == true) {
+//       await DBHelper().deleteMeasurement(id);
+//       _reload();
+//       //Navigator.pop(context, true); // <-- ส่งค่าให้หน้า Home รีโหลด
+//     }
+//   }
+
+//   @override
+//   Widget build(BuildContext context) {
+//     return Scaffold(
+//       backgroundColor: const Color(0xFFF6F6F6),
+//       body: FutureBuilder<List<MeasurementModel>>(
+//         future: _measurementsFuture,
+//         builder: (context, snapshot) {
+//           if (snapshot.connectionState == ConnectionState.waiting) {
+//             return const Center(child: CircularProgressIndicator());
+//           } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
+//             return const Center(
+//               child: Text(
+//                 'ไม่มีข้อมูลการวัดย้อนหลัง',
+//                 style: TextStyle(
+//                   fontSize: 22,
+//                   fontWeight: FontWeight.bold,
+//                   color: Color(0xFF484848),
+//                 ),
+//               ),
+//             );
+//           }
+
+//           final measurements = snapshot.data!
+//             ..sort((a, b) => b.recordDate.compareTo(a.recordDate));
+
+//           final latest = measurements.first;
+//           final older = measurements.length > 1 ? measurements.sublist(1) : [];
+
+//           // แบ่งตามวัน
+//           Map<String, List<MeasurementModel>> groupedByDate = {};
+//           for (var m in older) {
+//             final key = DateFormat('dd/MM/yyyy').format(m.recordDate);
+//             groupedByDate.putIfAbsent(key, () => []).add(m);
+//           }
+
+//           return Padding(
+//             padding: const EdgeInsets.all(25.0),
+//             child: Column(
+//               crossAxisAlignment: CrossAxisAlignment.center,
+//               children: [
+//                 const Text(
+//                   'ประวัติ',
+//                   textAlign: TextAlign.center, 
+//                   style: TextStyle(
+//                     fontSize: 30,
+//                     fontWeight: FontWeight.bold,
+//                     color: Color(0xFF2B6853),
+//                   ),
+//                 ),
+//                 const SizedBox(height: 20),
+//                 Expanded(
+//                   child: ListView(
+//                     children: [
+//                       _buildLatestMeasurement(latest),
+//                       const SizedBox(height: 15),
+//                       ...groupedByDate.entries.map((entry) {
+//                         final day = entry.key;
+//                         final dayMeasurements = entry.value;
+//                         return ExpansionTile(
+//                           title: Text(
+//                             day,
+//                             style: const TextStyle(
+//                               fontSize: 16,
+//                               fontWeight: FontWeight.bold,
+//                               color: Color(0xFF484848),
+//                             ),
+//                           ),
+//                           trailing: const Icon(Icons.keyboard_arrow_down),
+//                           children: dayMeasurements
+//                               .map((m) => _buildHistoryRow(m, widget.profile.age))
+//                               .toList(),
+//                         );
+//                       }),
+//                     ],
+//                   ),
+//                 ),
+//               ],
+//             ),
+//           );
+//         },
+//       ),
+//     );
+//   }
+
+//   // ================================
+//   // Latest Measurement
+//   // ================================
+//   Widget _buildLatestMeasurement(MeasurementModel m) {
+//     final age = widget.profile.age;
+
+//     return Column(
+//       crossAxisAlignment: CrossAxisAlignment.start,
+//       children: [
+//         Text(
+//           DateFormat('dd/MM/yyyy HH:mm').format(m.recordDate),
+//           style: const TextStyle(
+//             fontSize: 19,
+//             fontWeight: FontWeight.bold,
+//             color: Color(0xFF484848),
+//           ),
+//         ),
+//         const SizedBox(height: 6),
+//         Container(
+//           padding: const EdgeInsets.all(12),
+//           decoration: BoxDecoration(
+//             color: Colors.white,
+//             borderRadius: BorderRadius.circular(20),
+//             border: Border.all(color: const Color(0xFF59A78C), width: 3),
+//             boxShadow: [
+//               BoxShadow(
+//                 color: Colors.black.withOpacity(0.2),
+//                 blurRadius: 6,
+//                 offset: const Offset(3, 5),
+//               )
+//             ],
+//           ),
+//           child: Row(
+//             children: [
+//               _latestValueBox("SYS", m.sys,
+//                   _getBpColor(BpThreshold.getSyslen(age, m.sys))),
+//               const SizedBox(width: 10),
+//               _latestValueBox("DIA", m.dia,
+//                   _getBpColor(BpThreshold.getDialen(age, m.dia))),
+//               const SizedBox(width: 10),
+//               _latestValueBox("PULSE", m.pulse, Color(0xFF484848), fontSize: 20),
+//               const SizedBox(width: 10),
+//               Expanded(
+//                 child: Text(
+//                   BpThreshold.getBpStatus(age, m.sys, m.dia),
+//                   overflow: TextOverflow.ellipsis,
+//                   style: TextStyle(
+//                     fontSize: 18,
+//                     fontWeight: FontWeight.bold,
+//                     color:
+//                         _getBpColor(BpThreshold.getBpStatus(age, m.sys, m.dia)),
+//                   ),
+//                 ),
+//               ),
+//               GestureDetector(
+//                 onTap: () async {
+//                   await Navigator.push(
+//                     context,
+//                     MaterialPageRoute(
+//                       builder: (_) => UserEditPage(
+//                         profile: widget.profile,
+//                         measurement: m,
+//                       ),
+//                     ),
+//                   );
+//                   _reload();
+//                 },
+//                 child: const Icon(Icons.edit, color: Colors.blue, size: 20),
+//               ),
+//               const SizedBox(width: 4),
+//               GestureDetector(
+//                 onTap: () => _deleteMeasurement(m.measurementId!),
+//                 child: const Icon(Icons.delete, color: Colors.red, size: 20),
+//               ),
+//             ],
+//           ),
+//         ),
+//       ],
+//     );
+//   }
+
+//   // ================================
+//   // Old Measurement Row
+//   // ================================
+//   Widget _buildHistoryRow(MeasurementModel m, int age) {
+//     return Padding(
+//       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+//       child: Container(
+//         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+//         decoration: BoxDecoration(
+//           color: Colors.white,
+//           borderRadius: BorderRadius.circular(12),
+//         ),
+//         child: Row(
+//           children: [
+//             SizedBox(
+//               width: 40,
+//               child: Text(
+//                 DateFormat('HH:mm').format(m.recordDate),
+//                 style: const TextStyle(
+//                     fontWeight: FontWeight.bold, color: Color(0xFF484848)),
+//               ),
+//             ),
+//             const SizedBox(width: 2),
+//             _oldValueBox("SYS", m.sys,
+//                 _getBpColor(BpThreshold.getSyslen(age, m.sys))),
+//             const SizedBox(width: 2),
+//             _oldValueBox("DIA", m.dia,
+//                 _getBpColor(BpThreshold.getDialen(age, m.dia))),
+//             const SizedBox(width: 2),
+//             _oldValueBox("PULSE", m.pulse, Color(0xFF484848)),
+//             const SizedBox(width: 15),
+//             Expanded(
+//               child: Text(
+//                 BpThreshold.getBpStatus(age, m.sys, m.dia),
+//                 overflow: TextOverflow.ellipsis,
+//                 style: TextStyle(
+//                   fontWeight: FontWeight.bold,
+//                   color: _getBpColor(BpThreshold.getBpStatus(age, m.sys, m.dia)),
+//                 ),
+//               ),
+//             ),
+//             GestureDetector(
+//               onTap: () async {
+//                 await Navigator.push(
+//                   context,
+//                   MaterialPageRoute(
+//                     builder: (_) => UserEditPage(
+//                       profile: widget.profile,
+//                       measurement: m,
+//                     ),
+//                   ),
+//                 );
+//                 _reload();
+//               },
+//               child: const Icon(Icons.edit, color: Colors.blue, size: 20),
+//             ),
+//             const SizedBox(width: 4),
+//             GestureDetector(
+//               onTap: () => _deleteMeasurement(m.measurementId!),
+//               child: const Icon(Icons.delete, color: Colors.red, size: 20),
+//             ),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+
+//   // ================================
+//   // Helper Widgets
+//   // ================================
+//   // Latest value box (ไม่มี border)
+//   Widget _latestValueBox(String label, dynamic value, Color color,
+//       {double fontSize = 20, double width = 65}) {
+//     return Container(
+//       width: width,
+//       padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+//       child: Column(
+//         children: [
+//           Text(
+//             label,
+//             style: TextStyle(
+//               fontSize: fontSize - 4,
+//               fontWeight: FontWeight.bold,
+//               color: Color(0xFF484848),
+//             ),
+//           ),
+//           Text(
+//             "$value",
+//             style: TextStyle(
+//               fontSize: fontSize,
+//               fontWeight: FontWeight.bold,
+//               color: color,
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   // Old value box (ไม่มี border)
+//   Widget _oldValueBox(String label, dynamic value, Color color,
+//       {double fontSize = 16, double width = 57}) {
+//     return Container(
+//       width: width,
+//       padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+//       child: Column(
+//         children: [
+//           Text(
+//             label,
+//             style: TextStyle(
+//               fontSize: fontSize -6,
+//               fontWeight: FontWeight.bold,
+//               color: Color(0xFF484848),
+//             ),
+//           ),
+//           Text(
+//             "$value",
+//             style: TextStyle(
+//               fontSize: fontSize,
+//               fontWeight: FontWeight.bold,
+//               color: color,
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   Color _getBpColor(String status) {
+//     switch (status) {
+//       case 'ต่ำ':
+//         return Colors.blueGrey.shade400;
+//         //return Color(0xFF484848);
+//       case 'ปกติ':
+//         return Colors.green;
+//         //return Color(0xFF484848);
+//       case 'เริ่มสูง':
+//         return Colors.orange;
+//         //return Color(0xFF484848);
+//       case 'สูง':
+//         return Colors.red;
+//         //return Color(0xFF484848);
+//     }
+//     return Colors.grey;
+//   }
+// }
+//0---------------------ccarlen เก่า----------------------------
+
+
+
+//  path:lib/asset/birth_date_picker.dart 
+// import 'package:flutter/cupertino.dart';
+// import 'package:flutter/material.dart';
+
+// typedef BirthDateChanged = void Function(int day, int month, int year);
+
+// class BirthDatePicker extends StatefulWidget {
+//   final int initialDay;
+//   final int initialMonth; // 0-11
+//   final int initialYear; // พ.ศ.
+//   final BirthDateChanged onChanged;
+
+//   const BirthDatePicker({
+//     super.key,
+//     required this.initialDay,
+//     required this.initialMonth,
+//     required this.initialYear,
+//     required this.onChanged,
+//   });
+
+//   @override
+//   State<BirthDatePicker> createState() => _BirthDatePickerState();
+// }
+
+// class _BirthDatePickerState extends State<BirthDatePicker> {
+//   late int _day;
+//   late int _month;
+//   late int _year;
+
+//   final List<int> _years =
+//       List.generate(150, (index) => DateTime.now().year + 543 - index);
+//   final List<String> _months = const [
+//     'มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน',
+//     'กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'
+//   ];
+//   final List<String> _monthsShort = [
+//     "ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.",
+//     "ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค.",
+//   ];
+
+//   List<int> _daysOfMonth = [];
+
+//   @override
+//   void initState() {
+//     super.initState();
+//     _day = widget.initialDay;
+//     _month = widget.initialMonth;
+//     _year = widget.initialYear;
+//     _updateDays();
+//   }
+
+//   int daysInMonth(int month, int year) {
+//     if (month == 2) {
+//       int gregorianYear = year - 543;
+//       if ((gregorianYear % 4 == 0 && gregorianYear % 100 != 0) ||
+//           (gregorianYear % 400 == 0)) {
+//         return 29;
+//       }
+//       return 28;
+//     }
+//     if ([4, 6, 9, 11].contains(month)) return 30;
+//     return 31;
+//   }
+
+//   void _updateDays({int? month, int? year}) {
+//     int useMonth = month ?? _month;
+//     int useYear = year ?? _year;
+
+//     int totalDays = daysInMonth(useMonth + 1, useYear);
+
+//     DateTime now = DateTime.now();
+//     int currentYear = now.year + 543;
+//     int currentMonth = now.month - 1; // 0-11
+//     int currentDay = now.day;
+
+//     if (useYear == currentYear) {
+//       if (useMonth == currentMonth) {
+//         totalDays = currentDay;
+//       } else if (useMonth > currentMonth) {
+//         totalDays = 1; // เดือนอนาคตในปีปัจจุบัน
+//       }
+//     }
+
+//     _daysOfMonth = List.generate(totalDays, (index) => index + 1);
+//     if (_day > totalDays) _day = totalDays;
+//   }
+
+//   // ตรวจสอบเดือน + ปี ไม่ให้เกินปัจจุบัน
+//   void _validateMonthYear(int tempMonth, int tempYear, void Function(int, int) onValid) {
+//     DateTime now = DateTime.now();
+//     int currentYear = now.year + 543;
+//     int currentMonth = now.month - 1;
+
+//     int newYear = tempYear;
+//     int newMonth = tempMonth;
+
+//     if (tempYear > currentYear) newYear = currentYear;
+//     if (tempYear == currentYear && tempMonth > currentMonth) newMonth = currentMonth;
+
+//     onValid(newMonth, newYear);
+//   }
+
+//   @override
+//   Widget build(BuildContext context) {
+//     int tempDay = _day;
+//     int tempMonth = _month;
+//     int tempYear = _year;
+
+//     _updateDays();
+
+//     return ElevatedButton(
+//       onPressed: () {
+//         showModalBottomSheet(
+//           context: context,
+//           builder: (ctx) {
+//             return StatefulBuilder(
+//               builder: (context, setPickerState) {
+//                 return Container(
+//                   height: 300,
+//                   child: Column(
+//                     children: [
+//                       Row(
+//                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+//                         children: [
+//                           TextButton(
+//                             onPressed: () => Navigator.pop(ctx),
+//                             child: const Text(
+//                               'ยกเลิก',
+//                               style: TextStyle(
+//                                 color: Color.fromARGB(255, 103, 232, 189),
+//                                 fontSize: 18,
+//                               ),
+//                             ),
+//                           ),
+//                           TextButton(
+//                             onPressed: () {
+//                               setState(() {
+//                                 _day = tempDay;
+//                                 _month = tempMonth;
+//                                 _year = tempYear;
+//                                 _updateDays();
+//                               });
+//                               widget.onChanged(_day, _month, _year);
+//                               Navigator.pop(ctx);
+//                             },
+//                             child: const Text(
+//                               'ตกลง',
+//                               style: TextStyle(
+//                                 color: Color.fromARGB(255, 103, 232, 189),
+//                                 fontSize: 18,
+//                               ),
+//                             ),
+//                           ),
+//                         ],
+//                       ),
+//                       Expanded(
+//                         child: Row(
+//                           children: [
+//                             // วัน
+//                             Expanded(
+//                               child: CupertinoPicker(
+//                                 scrollController: FixedExtentScrollController(
+//                                     initialItem: tempDay - 1 < _daysOfMonth.length
+//                                         ? tempDay - 1
+//                                         : _daysOfMonth.length - 1),
+//                                 itemExtent: 32,
+//                                 onSelectedItemChanged: (i) {
+//                                   tempDay = _daysOfMonth[i];
+//                                   setPickerState(() {});
+//                                 },
+//                                 children: _daysOfMonth
+//                                     .map((d) => Center(child: Text('$d')))
+//                                     .toList(),
+//                               ),
+//                             ),
+//                             // เดือน
+//                             Expanded(
+//                               child: CupertinoPicker(
+//                                 scrollController:
+//                                     FixedExtentScrollController(initialItem: tempMonth),
+//                                 itemExtent: 32,
+//                                 onSelectedItemChanged: (i) {
+//                                   _validateMonthYear(i, tempYear, (newMonth, newYear) {
+//                                     tempMonth = newMonth;
+//                                     tempYear = newYear;
+//                                     _updateDays(month: tempMonth, year: tempYear);
+//                                     if (tempDay > _daysOfMonth.length)
+//                                       tempDay = _daysOfMonth.length;
+//                                     setPickerState(() {});
+//                                   });
+//                                 },
+//                                 children: _months
+//                                     .map((m) => Center(child: Text(m)))
+//                                     .toList(),
+//                               ),
+//                             ),
+//                             // ปี
+//                             Expanded(
+//                               child: CupertinoPicker(
+//                                 scrollController: FixedExtentScrollController(
+//                                     initialItem: _years.indexOf(tempYear)),
+//                                 itemExtent: 32,
+//                                 onSelectedItemChanged: (i) {
+//                                   _validateMonthYear(tempMonth, _years[i],
+//                                       (newMonth, newYear) {
+//                                     tempMonth = newMonth;
+//                                     tempYear = newYear;
+//                                     _updateDays(month: tempMonth, year: tempYear);
+//                                     if (tempDay > _daysOfMonth.length)
+//                                       tempDay = _daysOfMonth.length;
+//                                     setPickerState(() {});
+//                                   });
+//                                 },
+//                                 children: _years
+//                                     .map((y) => Center(child: Text('$y')))
+//                                     .toList(),
+//                               ),
+//                             ),
+//                           ],
+//                         ),
+//                       ),
+//                     ],
+//                   ),
+//                 );
+//               },
+//             );
+//           },
+//         );
+//       },
+//       style: ElevatedButton.styleFrom(
+//         backgroundColor: const Color.fromARGB(255, 76, 164, 133),
+//       ),
+//       child: Text(
+//         '$_day ${_monthsShort[_month]} $_year',
+//         style: const TextStyle(
+//           color: Colors.white,
+//           fontSize: 20,
+//           fontWeight: FontWeight.normal,
+//         ),
+//       ),
+//     );
+//   }
+// }
+
+//---------------------- time แบบเก่า เลื่อนได้เลย -------------------------
+// lib/asset/time_picker.dart
+// import 'package:flutter/material.dart';
+
+// typedef TimeChangedCallback = void Function(int hour, int minute);
+
+// class TimePicker extends StatefulWidget {
+//   final int initialHour;
+//   final int initialMinute;
+//   final TimeChangedCallback onChanged;
+
+//   const TimePicker({
+//     Key? key,
+//     required this.initialHour,
+//     required this.initialMinute,
+//     required this.onChanged,
+//   }) : super(key: key);
+
+//   @override
+//   State<TimePicker> createState() => _TimePickerState();
+// }
+
+// class _TimePickerState extends State<TimePicker> {
+//   late int selectedHour;
+//   late int selectedMinute;
+
+//   late FixedExtentScrollController hourController;
+//   late FixedExtentScrollController minuteController;
+
+//   @override
+//   void initState() {
+//     super.initState();
+//     selectedHour = widget.initialHour;
+//     selectedMinute = widget.initialMinute;
+
+//     // สร้าง controller พร้อม initialItem
+//     hourController = FixedExtentScrollController(initialItem: selectedHour);
+//     minuteController = FixedExtentScrollController(initialItem: selectedMinute);
+//   }
+
+//   @override
+//   void didUpdateWidget(covariant TimePicker oldWidget) {
+//     super.didUpdateWidget(oldWidget);
+//     // ปรับค่า controller ถ้า parent ส่งค่าใหม่
+//     if (widget.initialHour != oldWidget.initialHour) {
+//       selectedHour = widget.initialHour;
+//       hourController.jumpToItem(selectedHour);
+//     }
+//     if (widget.initialMinute != oldWidget.initialMinute) {
+//       selectedMinute = widget.initialMinute;
+//       minuteController.jumpToItem(selectedMinute);
+//     }
+//   }
+
+//   @override
+//   void dispose() {
+//     hourController.dispose();
+//     minuteController.dispose();
+//     super.dispose();
+//   }
+
+//   @override
+//   Widget build(BuildContext context) {
+//     const double wheelWidth = 30;    // ความกว้างล้อ
+//     const double wheelHeight = 30;  // ความสูงล้อ
+//     const double itemExtent = 36;    // ความสูงแต่ละรายการ
+
+//     return Container(
+//       padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+//       decoration: BoxDecoration(
+        
+//         color: const Color.fromARGB(255, 76, 164, 133), // สีเขียวพื้นหลัง
+//         borderRadius: BorderRadius.circular(25),
+//       ),
+//       child: Row(
+//         mainAxisAlignment: MainAxisAlignment.center,
+//         children: [
+//           // ชั่วโมง
+//           SizedBox(
+//             width: wheelWidth,
+//             height: wheelHeight,
+//             child: ListWheelScrollView.useDelegate(
+//               controller: hourController,
+//               itemExtent: itemExtent,
+//               onSelectedItemChanged: (index) {
+//                 WidgetsBinding.instance.addPostFrameCallback((_) {
+//                   setState(() => selectedHour = index);
+//                   widget.onChanged(selectedHour, selectedMinute);
+//                 });
+//               },
+//               physics: const FixedExtentScrollPhysics(),
+//               childDelegate: ListWheelChildBuilderDelegate(
+//                 builder: (context, index) {
+//                   if (index >= 0 && index < 24) {
+//                     return Center(
+//                       child: Text(
+//                         index.toString().padLeft(2, '0'),
+//                         style: const TextStyle(fontSize: 20, color: Colors.white),
+//                       ),
+//                     );
+//                   }
+//                   return null;
+//                 },
+//                 childCount: 24,
+//               ),
+//             ),
+//           ),
+
+//           const Padding(
+//             padding: EdgeInsets.symmetric(horizontal: 6),
+//             child: Text(
+//               ":",
+//               style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: Colors.white),
+//             ),
+//           ),
+
+//           // นาที
+//           SizedBox(
+//             width: wheelWidth,
+//             height: wheelHeight,
+//             child: ListWheelScrollView.useDelegate(
+//               controller: minuteController,
+//               itemExtent: itemExtent,
+//               onSelectedItemChanged: (index) {
+//                 WidgetsBinding.instance.addPostFrameCallback((_) {
+//                   setState(() => selectedMinute = index);
+//                   widget.onChanged(selectedHour, selectedMinute);
+//                 });
+//               },
+//               physics: const FixedExtentScrollPhysics(),
+//               childDelegate: ListWheelChildBuilderDelegate(
+//                 builder: (context, index) {
+//                   if (index >= 0 && index < 60) {
+//                     return Center(
+//                       child: Text(
+//                         index.toString().padLeft(2, '0'),
+//                         style: const TextStyle(fontSize: 20, color: Colors.white),
+//                       ),
+//                     );
+//                   }
+//                   return null;
+//                 },
+//                 childCount: 60,
+//               ),
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+// }
+
+///chart
+///// path: lib/pages/user_chart.dart
+
+// import 'package:flutter/material.dart';
+// import 'package:fl_chart/fl_chart.dart';
+// import '../models/profile_model.dart';
+// import '../database/db_helper.dart';
+// import '../models/measurement_model.dart';
+
+// class UserChartPage extends StatefulWidget {
+//   final ProfileModel profile;
+
+//   const UserChartPage({super.key, required this.profile});
+
+//   @override
+//   State<UserChartPage> createState() => _UserChartPageState();
+// }
+
+// class _UserChartPageState extends State<UserChartPage> {
+//   String selectedRange = '';
+//   List<MeasurementModel> measurements = [];
+
+//   final ranges = {
+//     '24h': '24 ชั่วโมง',
+//     '1w': '1 สัปดาห์',
+//     '2w': '2 สัปดาห์',
+//     '1m': '1 เดือน',
+//     '1y': '1 ปี',
+//   };
+
+//   @override
+//   void initState() {
+//     super.initState();
+//     selectedRange = '';
+//   }
+
+//   Future<void> _loadData() async {
+//     if (selectedRange.isEmpty) return;
+
+//     final allMeasurements =
+//         await DBHelper().getMeasurements(widget.profile.profileId);
+
+//     final now = DateTime.now();
+//     DateTime from;
+
+//     switch (selectedRange) {
+//       case '24h':
+//         from = now.subtract(const Duration(hours: 24));
+//         break;
+//       case '1w':
+//         from = now.subtract(const Duration(days: 7));
+//         break;
+//       case '2w':
+//         from = now.subtract(const Duration(days: 14));
+//         break;
+//       case '1m':
+//         from = DateTime(now.year, now.month - 1, now.day);
+//         break;
+//       case '1y':
+//         from = DateTime(now.year - 1, now.month, now.day);
+//         break;
+//       default:
+//         from = now;
+//     }
+
+//     setState(() {
+//       measurements =
+//           allMeasurements.where((m) => m.recordDate.isAfter(from)).toList();
+//     });
+//   }
+
+//   // ===============================
+//   // 🔹 Build spots ตาม range ที่เลือก
+//   // ===============================
+//   List<FlSpot> _buildSpotsWithInterval(
+//       List<MeasurementModel> data, String field, String rangeKey) {
+//     if (data.isEmpty) return [];
+
+//     // แยก data ตามวันหรือเดือน
+//     Map<String, List<MeasurementModel>> grouped = {};
+
+//     for (var m in data) {
+//       String key;
+//       DateTime dt = m.recordDate;
+//       switch (rangeKey) {
+//         case '24h':
+//         case '1w':
+//         case '2w':
+//         case '1m':
+//           key = "${dt.year}-${dt.month}-${dt.day}";
+//           break;
+//         case '1y':
+//           key = "${dt.year}-${dt.month}";
+//           break;
+//         default:
+//           key = "${dt.year}-${dt.month}-${dt.day}";
+//       }
+//       grouped.putIfAbsent(key, () => []).add(m);
+//     }
+
+//     // จัดเรียง key ตามเวลา
+//     var sortedKeys = grouped.keys.toList()
+//       ..sort((a, b) => DateTime.parse(a).compareTo(DateTime.parse(b)));
+
+//     // สำหรับ range ที่ต้องรวมหลายวันเป็นช่วง
+//     int interval = 1;
+//     if (rangeKey == '2w') interval = 2;
+//     if (rangeKey == '1m') interval = (sortedKeys.length / 7).ceil();
+//     if (rangeKey == '1y') interval = 1; // เดือนละ 1 ค่า
+
+//     List<FlSpot> spots = [];
+//     for (int i = 0; i < sortedKeys.length; i += interval) {
+//       var subKeys = sortedKeys.skip(i).take(interval);
+//       List<MeasurementModel> subData = [];
+//       for (var k in subKeys) subData.addAll(grouped[k]!);
+
+//       double value;
+//       switch (field) {
+//         case 'sys':
+//           value = subData.map((e) => e.sys.toDouble()).fold<double>(
+//               0, (prev, elem) => elem > prev ? elem : prev); // max
+//           break;
+//         case 'dia':
+//           value = subData.map((e) => e.dia.toDouble()).fold<double>(
+//                   0, (prev, elem) => prev + elem) /
+//               (subData.isNotEmpty ? subData.length : 1);
+//           break;
+//         case 'pulse':
+//           value =
+//               subData.isNotEmpty ? subData.last.pulse.toDouble() : 0; // last
+//           break;
+//         default:
+//           value = 0;
+//       }
+//       spots.add(FlSpot((i / interval).toDouble(), value));
+//     }
+
+//     return spots;
+//   }
+
+//   LineTouchData _touchStyle({required bool showYValue}) {
+//     return LineTouchData(
+//       enabled: showYValue,
+//       handleBuiltInTouches: true,
+//       touchTooltipData: LineTouchTooltipData(
+//         tooltipPadding: const EdgeInsets.all(6),
+//         tooltipMargin: 8,
+//         getTooltipItems: (touchedSpots) {
+//           return touchedSpots.map((spot) {
+//             return LineTooltipItem(
+//               '${spot.y.toStringAsFixed(0)}',
+//               const TextStyle(
+//                 color: Colors.white,
+//                 fontSize: 12,
+//               ),
+//             );
+//           }).toList();
+//         },
+//       ),
+//     );
+//   }
+
+//   FlTitlesData _titles() {
+//     return FlTitlesData(
+//       leftTitles: AxisTitles(
+//         sideTitles: SideTitles(
+//           showTitles: true,
+//           interval: 50,
+//           getTitlesWidget: (value, meta) => Text(
+//             value.toInt().toString(),
+//             style: const TextStyle(
+//               color: Color(0xFF484848),
+//               fontSize: 10,
+//             ),
+//           ),
+//         ),
+//       ),
+//       bottomTitles: AxisTitles(
+//         sideTitles: SideTitles(
+//           showTitles: true,
+//           interval: 1,
+//           getTitlesWidget: (value, meta) => Text(
+//             value.toInt().toString(),
+//             style: const TextStyle(
+//               color: Color(0xFF484848),
+//               fontSize: 10,
+//             ),
+//           ),
+//         ),
+//       ),
+//       topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+//       rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+//     );
+//   }
+
+//   Widget _chartContainer(Widget chart) {
+//     return Container(
+//       decoration: BoxDecoration(
+//         color: Colors.white,
+//         borderRadius: BorderRadius.circular(12),
+//         border: Border.all(color: Colors.grey.shade300, width: 1),
+//       ),
+//       padding: const EdgeInsets.all(10),
+//       margin: const EdgeInsets.only(bottom: 25),
+//       child: chart,
+//     );
+//   }
+
+//   Widget _lineChartTwoLines({bool showYValue = false}) {
+//     if (measurements.isEmpty) {
+//       return const Text("ไม่พบข้อมูล",
+//           style: TextStyle(color: Colors.grey, fontSize: 16));
+//     }
+
+//     return Column(
+//       children: [
+//         Row(
+//           mainAxisAlignment: MainAxisAlignment.center,
+//           children: const [
+//             LegendItem(color: Colors.orange, label: 'SYS'),
+//             SizedBox(width: 10),
+//             LegendItem(color: Colors.blue, label: 'DIA'),
+//           ],
+//         ),
+//         const SizedBox(height: 10),
+//         SizedBox(
+//           height: 250,
+//           child: LineChart(
+//             LineChartData(
+//               minY: 0,
+//               maxY: 250,
+//               lineTouchData: _touchStyle(showYValue: showYValue),
+//               titlesData: _titles(),
+//               gridData: FlGridData(
+//                 show: true,
+//                 drawVerticalLine: false,
+//                 getDrawingHorizontalLine: (value) =>
+//                     FlLine(color: Colors.grey.shade300, strokeWidth: 0.5),
+//               ),
+//               borderData: FlBorderData(show: true),
+//               lineBarsData: [
+//                 LineChartBarData(
+//                   spots: _buildSpotsWithInterval(
+//                       measurements, 'sys', selectedRange),
+//                   isCurved: true,
+//                   color: Colors.orange,
+//                   barWidth: 3,
+//                   dotData: const FlDotData(show: true),
+//                 ),
+//                 LineChartBarData(
+//                   spots: _buildSpotsWithInterval(
+//                       measurements, 'dia', selectedRange),
+//                   isCurved: true,
+//                   color: Colors.blue,
+//                   barWidth: 3,
+//                   dotData: const FlDotData(show: true),
+//                 ),
+//               ],
+//             ),
+//           ),
+//         ),
+//       ],
+//     );
+//   }
+
+//   Widget _lineChartSingle(
+//       String field, Color color, String label, bool showYValue) {
+//     if (measurements.isEmpty) {
+//       return const Text("ไม่พบข้อมูล",
+//           style: TextStyle(color: Colors.grey, fontSize: 16));
+//     }
+
+//     return Column(
+//       children: [
+//         Row(
+//           mainAxisAlignment: MainAxisAlignment.center,
+//           children: [
+//             LegendItem(color: color, label: label),
+//           ],
+//         ),
+//         const SizedBox(height: 10),
+//         SizedBox(
+//           height: 200,
+//           child: LineChart(
+//             LineChartData(
+//               minY: 0,
+//               maxY: 250,
+//               lineTouchData: _touchStyle(showYValue: showYValue),
+//               titlesData: _titles(),
+//               gridData: FlGridData(
+//                 show: true,
+//                 drawVerticalLine: false,
+//                 getDrawingHorizontalLine: (value) =>
+//                     FlLine(color: Colors.grey.shade300, strokeWidth: 0.5),
+//               ),
+//               borderData: FlBorderData(show: true),
+//               lineBarsData: [
+//                 LineChartBarData(
+//                   spots: _buildSpotsWithInterval(
+//                       measurements, field, selectedRange),
+//                   isCurved: true,
+//                   color: color,
+//                   barWidth: 3,
+//                   dotData: const FlDotData(show: true),
+//                 ),
+//               ],
+//             ),
+//           ),
+//         ),
+//       ],
+//     );
+//   }
+
+//   @override
+//   Widget build(BuildContext context) {
+//     return Scaffold(
+//       backgroundColor: const Color(0xFFF6F6F6),
+//       body: Padding(
+//         padding: const EdgeInsets.all(20),
+//         child: Column(
+//           crossAxisAlignment: CrossAxisAlignment.start,
+//           children: [
+//             const Text(
+//               'แผนภูมิความดัน',
+//               style: TextStyle(
+//                 fontSize: 30,
+//                 fontWeight: FontWeight.bold,
+//                 color: Color(0xFF2B6853),
+//               ),
+//             ),
+//             const SizedBox(height: 20),
+//             Row(
+//               mainAxisAlignment: MainAxisAlignment.end,
+//               children: [
+//                 Container(
+//                   padding: const EdgeInsets.symmetric(horizontal: 12),
+//                   decoration: BoxDecoration(
+//                     color: Colors.grey.shade200,
+//                     borderRadius: BorderRadius.circular(8),
+//                   ),
+//                   child: DropdownButton<String>(
+//                     value: selectedRange.isEmpty ? null : selectedRange,
+//                     hint: const Text(
+//                       'เลือก . . .',
+//                       style: TextStyle(color: Colors.grey),
+//                     ),
+//                     underline: const SizedBox(),
+//                     dropdownColor: Colors.white,
+//                     icon: const Icon(Icons.arrow_drop_down, color: Colors.grey),
+//                     items: ranges.entries.map((e) {
+//                       return DropdownMenuItem(
+//                         value: e.key,
+//                         child: Text(
+//                           e.value,
+//                           style: const TextStyle(color: Color(0xFF484848)),
+//                         ),
+//                       );
+//                     }).toList(),
+//                     onChanged: (val) async {
+//                       setState(() {
+//                         selectedRange = val ?? '';
+//                       });
+//                       await _loadData();
+//                     },
+//                   ),
+//                 )
+//               ],
+//             ),
+//             const SizedBox(height: 20),
+//             Expanded(
+//               child: SingleChildScrollView(
+//                 child: Column(
+//                   children: [
+//                     _chartContainer(_lineChartTwoLines(showYValue: true)),
+//                     _chartContainer(
+//                         _lineChartSingle('sys', Colors.orange, 'SYS', true)),
+//                     _chartContainer(
+//                         _lineChartSingle('dia', Colors.blue, 'DIA', true)),
+//                     _chartContainer(
+//                         _lineChartSingle('pulse', Colors.red, 'PULSE', true)),
+//                   ],
+//                 ),
+//               ),
+//             ),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+// }
+
+// class LegendItem extends StatelessWidget {
+//   final Color color;
+//   final String label;
+
+//   const LegendItem({super.key, required this.color, required this.label});
+
+//   @override
+//   Widget build(BuildContext context) {
+//     return Row(
+//       children: [
+//         Container(width: 15, height: 15, color: color),
+//         const SizedBox(width: 4),
+//         Text(label, style: const TextStyle(color: Color(0xFF484848))),
+//       ],
+//     );
+//   }  //(1)
+// }
